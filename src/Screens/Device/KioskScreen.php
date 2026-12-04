@@ -1,6 +1,8 @@
 <?php
-// @usim: feature="admin", type="screen"
-namespace {{ namespace }};
+
+declare(strict_types=1);
+
+namespace Idei\Usim\Screens\Device;
 
 use Idei\Usim\Components\Carousel;
 use Idei\Usim\Components\Container;
@@ -13,14 +15,8 @@ use Illuminate\Support\Facades\Auth;
 
 class KioskScreen extends Screen
 {
-    /**
-     * Dispositivo / terminal Kiosk autenticado mediante guard 'device'.
-     */
     public static ?string $guard = 'device';
 
-    /**
-     * El modo kiosco se despliega a pantalla completa sin barra de navegación superior.
-     */
     public static ?string $layout = null;
 
     protected Carousel $device_carousel;
@@ -37,24 +33,25 @@ class KioskScreen extends Screen
             return false;
         }
 
-        if (app()->bound(DeviceSecurityGuardInterface::class)) {
-            if (! app(DeviceSecurityGuardInterface::class)->isDevicePaired(request())) {
-                return false;
-            }
-        } else {
-            $device = Auth::guard('device')->user();
-            if ($device instanceof PairableActorInterface && ! $device->isPaired()) {
-                return false;
-            }
+        if (! self::isActiveDevicePaired()) {
+            return false;
         }
 
         return self::requirePermission('device.kiosk_screen.access', 'device');
     }
 
-    /**
-     * @param  mixed  ...$params
-     */
-    protected function buildBaseUI(Container $container, ...$params): void
+    protected static function isActiveDevicePaired(): bool
+    {
+        if (app()->bound(DeviceSecurityGuardInterface::class)) {
+            return app(DeviceSecurityGuardInterface::class)->isDevicePaired(request());
+        }
+
+        $device = Auth::guard('device')->user();
+
+        return ! ($device instanceof PairableActorInterface && ! $device->isPaired());
+    }
+
+    protected function buildBaseUI(Container $container, mixed ...$params): void
     {
         $items = $this->mediaItems();
         $this->state_current_index = $this->normalizeIndex($this->state_current_index, \count($items));

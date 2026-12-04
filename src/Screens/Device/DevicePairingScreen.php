@@ -1,6 +1,8 @@
 <?php
-// @usim: feature="admin", type="screen"
-namespace {{ namespace }};
+
+declare(strict_types=1);
+
+namespace Idei\Usim\Screens\Device;
 
 use Idei\Usim\Components\Container;
 use Idei\Usim\Components\Label;
@@ -17,9 +19,6 @@ class DevicePairingScreen extends Screen
 {
     public static Visibility $visibility = Visibility::PUBLIC;
 
-    /**
-     * La pantalla de emparejamiento no debe mostrar layout ni menú de navegación.
-     */
     public static ?string $layout = null;
 
     protected string $store_session_token = '';
@@ -34,7 +33,7 @@ class DevicePairingScreen extends Screen
 
     protected ?Timer $tmr_pairing_poll = null;
 
-    protected function buildBaseUI(Container $container, ...$params): void
+    protected function buildBaseUI(Container $container, mixed ...$params): void
     {
         $this->updatePIN();
 
@@ -87,12 +86,10 @@ class DevicePairingScreen extends Screen
         /** @var DevicePairingManager $manager */
         $manager = app(DevicePairingManager::class);
 
-        $hasActiveSession = false;
-        if (! empty($this->store_session_token)) {
-            $hasActiveSession = $manager->pollStatus($this->store_session_token) !== null;
-        }
+        $hasActiveSession = $this->store_session_token !== ''
+            && $manager->pollStatus($this->store_session_token) !== null;
 
-        if (! $hasActiveSession || empty($this->state_pin)) {
+        if (! $hasActiveSession || $this->state_pin === '') {
             $pairingData = $manager->initiate();
             $this->store_session_token = $pairingData['session_token'];
             $this->state_pin = $pairingData['pin'];
@@ -100,8 +97,6 @@ class DevicePairingScreen extends Screen
     }
 
     /**
-     * Handle the polling action from the Smart TV
-     *
      * @param  array<string, mixed>  $params
      */
     public function onCheckStatus(array $params): void
@@ -111,7 +106,6 @@ class DevicePairingScreen extends Screen
         $status = $manager->pollStatus($this->store_session_token);
 
         if ($status === null) {
-            // Expiró
             $this->store_session_token = '';
             $this->state_pin = '';
             $this->tmr_pairing_poll?->stop();
@@ -122,30 +116,30 @@ class DevicePairingScreen extends Screen
         }
 
         if ($status !== 'pending') {
-            // ¡Aprobado! $status contiene el token de Sanctum
-            $this->store_session_token = '';
-            $this->state_pin = '';
-            $this->tmr_pairing_poll?->stop();
-
-            // Persistimos el token en el storage del dispositivo
-            $this->store_token = $status;
-
-            // Iniciar sesión en el guard 'device' mediante el contrato DeviceSecurityGuardInterface
-            $deviceSecurity = app(DeviceSecurityGuardInterface::class);
-            $device = $deviceSecurity->resolveDeviceByToken($status);
-            if ($device !== null) {
-                $deviceSecurity->authenticateDevice($device);
-            }
-
-            $this->toast('¡Dispositivo vinculado exitosamente!', 'success');
-            $this->redirect(KioskScreen::getRoutePath());
+            $this->approveAndRedirect($status);
 
             return;
         }
 
-        // Si sigue pendiente, damos feedback visual
         $this->lbl_status
             ->text('Aún esperando autorización... (Última revisión: '.now()->format('H:i:s').')')
             ->style('info');
+    }
+
+    private function approveAndRedirect(string $token): void
+    {
+        $this->store_session_token = '';
+        $this->state_pin = '';
+        $this->tmr_pairing_poll?->stop();
+        $this->store_token = $token;
+
+        $deviceSecurity = app(DeviceSecurityGuardInterface::class);
+        $device = $deviceSecurity->resolveDeviceByToken($token);
+        if ($device !== null) {
+            $deviceSecurity->authenticateDevice($device);
+        }
+
+        $this->toast('¡Dispositivo vinculado exitosamente!', 'success');
+        $this->redirect(KioskScreen::getRoutePath());
     }
 }

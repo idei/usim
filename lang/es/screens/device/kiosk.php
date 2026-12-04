@@ -1,7 +1,5 @@
 <?php
 
-// @usim: feature="core", type="lang"
-
 return [
     'intro' => 'Carrusel de medios automatizado para pantallas en modo kiosco y Smart TV.',
     'media' => [
